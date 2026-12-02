@@ -1,6 +1,6 @@
 {
   "name": "irn-olympiads",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.2",
