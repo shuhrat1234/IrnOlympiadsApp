@@ -150,6 +150,7 @@ export const OlympiadProvider = ({ children }) => {
 			if (provider === 'click') endpoint = E.CLICK_GET_LINK(regId);
 			else if (provider === 'alif') endpoint = E.ALIF_GET_LINK(regId);
 			else if (provider === 'xazna') endpoint = E.XAZNA_GET_LINK(regId);
+			else if (provider === 'paynet') endpoint = E.PAYNET_GET_LINK(regId);
 			else endpoint = E.PAYME_GET_LINK(regId);
 			const params = returnUrl ? { return_url: returnUrl } : {};
 			const res = await api.get(endpoint, { params });
@@ -165,6 +166,10 @@ export const OlympiadProvider = ({ children }) => {
 
 	const getXaznaLink = useCallback(async (regId, returnUrl = null) => {
 		return getPaymentLink('xazna', regId, returnUrl);
+	}, [getPaymentLink]);
+
+	const getPaynetLink = useCallback(async (regId, returnUrl = null) => {
+		return getPaymentLink('paynet', regId, returnUrl);
 	}, [getPaymentLink]);
 
 	const fetchExamQuestions = useCallback(async (sessionId) => {
@@ -228,13 +233,14 @@ export const OlympiadProvider = ({ children }) => {
 			getPaymentLink,
 			getAlifLink,
 			getXaznaLink,
+			getPaynetLink,
 			fetchExamQuestions,
 			submitExamResult,
 			getRemainingSeats,
 			isFull,
 			isRegistrationClosed,
 		}),
-		[olympiads, isLoaded, isFetching, userRegistrations, fetchOlympiads, fetchOlympiadById, fetchUserRegistrations, getOlympiad, registerForOlympiad, cancelRegistration, getPaymentLink, getAlifLink, getXaznaLink, fetchExamQuestions, submitExamResult, getRemainingSeats, isFull, isRegistrationClosed]
+		[olympiads, isLoaded, isFetching, userRegistrations, fetchOlympiads, fetchOlympiadById, fetchUserRegistrations, getOlympiad, registerForOlympiad, cancelRegistration, getPaymentLink, getAlifLink, getXaznaLink, getPaynetLink, fetchExamQuestions, submitExamResult, getRemainingSeats, isFull, isRegistrationClosed]
 	);
 
 	return <OlympiadContext.Provider value={value}>{children}</OlympiadContext.Provider>;

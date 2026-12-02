@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Image, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { SvgXml } from 'react-native-svg';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { AlertTriangle, CheckCircle2, ChevronRight, Clock, FileText, RefreshCw, Send, ShieldCheck } from 'lucide-react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { AlertTriangle, ArrowLeft, Banknote, Check, CheckCircle2, ChevronRight, Clock, Copy, FileText, RefreshCw, Send, ShieldCheck, Smartphone, X } from 'lucide-react-native';
 import api from '../../api/client';
 import E from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -16,7 +17,7 @@ import { PermissionSheet } from '../../components/DocumentSheets';
 import { colors, fonts, radius, shadow } from '../../theme';
 import { formatClock, formatPrice } from '../../utils/format';
 import { LINKS, REGION_GROUP_LINKS } from '../../utils/constants';
-import { ALIF_SVG, XAZNA_SVG } from '../../utils/brandSvgs';
+import { ALIF_SVG, PAYNET_SVG, XAZNA_SVG } from '../../utils/brandSvgs';
 
 const Method = ({ logo, svgXml, icon: Icon, title, subtitle, onPress, disabled, tint }) => (
 	<Tap onPress={onPress} disabled={disabled} style={[styles.method, disabled && { opacity: 0.5 }]}>
@@ -42,6 +43,9 @@ export default function PaymentScreen() {
 	const [timeLeft, setTimeLeft] = useState(null);
 	const [checking, setChecking] = useState(false);
 	const [showPermission, setShowPermission] = useState(false);
+	const [showPaynetModal, setShowPaynetModal] = useState(false);
+	const [paynetStep, setPaynetStep] = useState('choose'); // 'choose' | 'kiosk'
+	const [copiedId, setCopiedId] = useState(false);
 
 	const isGroup = Boolean(group_id || groupId);
 	const groupIdNum = group_id || groupId;
@@ -123,14 +127,15 @@ export default function PaymentScreen() {
 		}
 	}, [isGroup, groupIdNum, reg?.id, id, fetchUserRegistrations, fetchMe, t]);
 
-	// Auto poll status while processing
+	// Auto poll status while processing or awaiting Paynet kiosk payment
 	useEffect(() => {
-		if (status !== 'processing') return;
+		const shouldPoll = status === 'processing' || (showPaynetModal && paynetStep === 'kiosk' && status !== 'success');
+		if (!shouldPoll) return;
 		const interval = setInterval(() => {
 			checkPayment(false);
 		}, 4000);
 		return () => clearInterval(interval);
-	}, [status, checkPayment]);
+	}, [status, showPaynetModal, paynetStep, checkPayment]);
 
 	// Back from payment provider → re-check the registration status.
 	useEffect(() => {
@@ -156,6 +161,41 @@ export default function PaymentScreen() {
 		} else {
 			toast.error(t('payError'));
 			setStatus('failed');
+		}
+	};
+
+	const openPaynetModal = () => {
+		if (!effectiveRegId) {
+			toast.error(t('regNotFound'));
+			setStatus('failed');
+			return;
+		}
+		setPaynetStep('choose');
+		setShowPaynetModal(true);
+	};
+
+	const handlePaynetAppPay = async () => {
+		setShowPaynetModal(false);
+		await pay('paynet');
+	};
+
+	const handlePaynetKioskSelect = () => {
+		setPaynetStep('kiosk');
+		if (effectiveRegId) {
+			// Ensure active olympiad reservation deadline is refreshed on backend
+			getPaymentLink('paynet', effectiveRegId).catch(() => {});
+		}
+	};
+
+	const copyPaynetId = async () => {
+		if (!effectiveRegId) return;
+		try {
+			await Clipboard.setStringAsync(String(effectiveRegId));
+			setCopiedId(true);
+			toast.success(lang === 'uz' ? 'Nusxalandi!' : lang === 'ru' ? 'Скопировано!' : 'Copied!');
+			setTimeout(() => setCopiedId(false), 2000);
+		} catch {
+			toast.error(t('error'));
 		}
 	};
 
@@ -246,6 +286,7 @@ export default function PaymentScreen() {
 						<Method logo={require('../../../assets/brand/click.png')} title="CLICK" subtitle={t('payViaClick')} onPress={() => pay('click')} disabled={status === 'processing'} />
 						<Method svgXml={ALIF_SVG} title="Alif Pay" subtitle="Uzcard, Humo, Alif Mobi" onPress={() => pay('alif')} disabled={status === 'processing'} />
 						<Method svgXml={XAZNA_SVG} title="Xazna" subtitle={lang === 'ru' ? 'Халк Банк, Uzcard, Humo' : 'Xalq Banki, Uzcard, Humo'} onPress={() => pay('xazna')} disabled={status === 'processing'} />
+						<Method svgXml={PAYNET_SVG} title="Paynet" subtitle={t('payViaPaynet')} onPress={openPaynetModal} disabled={status === 'processing'} />
 						<Method icon={Send} tint="#0088CC" title="Telegram" subtitle={t('payViaCoordinator')} onPress={() => Linking.openURL(LINKS.coordinator)} />
 					</View>
 					<View style={styles.note}>
@@ -255,6 +296,127 @@ export default function PaymentScreen() {
 					<Button title={t('checkPayment')} icon={RefreshCw} variant="light" loading={checking} onPress={() => checkPayment(true)} style={{ marginTop: 14 }} />
 				</>
 			)}
+
+			<Modal visible={showPaynetModal && status !== 'success'} transparent animationType="fade" onRequestClose={() => setShowPaynetModal(false)}>
+				<Pressable style={styles.modalBackdrop} onPress={() => setShowPaynetModal(false)}>
+					<Pressable style={styles.modalCard} onPress={() => {}}>
+						<View style={styles.modalHeader}>
+							<View style={styles.modalHeaderLeft}>
+								{paynetStep === 'kiosk' ? (
+									<Pressable hitSlop={10} onPress={() => setPaynetStep('choose')} style={styles.modalBackBtn} accessibilityLabel="Back">
+										<ArrowLeft size={18} color={colors.ink} />
+									</Pressable>
+								) : (
+									<View style={styles.paynetLogoBox}>
+										<SvgXml xml={PAYNET_SVG} width={44} height={18} />
+									</View>
+								)}
+								<View style={{ flex: 1 }}>
+									<T v="h3" style={{ fontSize: 16 }}>
+										{paynetStep === 'choose' ? t('paynetModalTitle') : t('paynetKioskTitle')}
+									</T>
+									<T v="small" style={{ fontSize: 12 }}>
+										{paynetStep === 'choose' ? t('paynetModalSub') : 'IRN Olympiads'}
+									</T>
+								</View>
+							</View>
+							<Pressable hitSlop={12} onPress={() => setShowPaynetModal(false)} style={styles.modalCloseBtn} accessibilityLabel="Close">
+								<X size={18} color={colors.muted} />
+							</Pressable>
+						</View>
+
+						<ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, gap: 12 }}>
+							{paynetStep === 'choose' ? (
+								<>
+									<T v="small" style={{ lineHeight: 20, color: colors.ink2 }}>
+										{t('paynetChoosePrompt')}
+									</T>
+
+									<Tap onPress={handlePaynetAppPay} style={[styles.paynetOption, { borderColor: 'rgba(0,177,64,0.28)' }]}>
+										<View style={[styles.paynetOptionIcon, { backgroundColor: 'rgba(0,177,64,0.12)' }]}>
+											<Smartphone size={22} color="#00B140" />
+										</View>
+										<View style={{ flex: 1 }}>
+											<T v="strong" style={{ fontSize: 15 }}>{t('paynetAppOption')}</T>
+											<T v="small" style={{ fontSize: 12, marginTop: 2 }}>{t('paynetAppOptionSub')}</T>
+										</View>
+										<ChevronRight size={18} color={colors.faint} />
+									</Tap>
+
+									<Tap onPress={handlePaynetKioskSelect} style={[styles.paynetOption, { borderColor: 'rgba(245,158,11,0.3)' }]}>
+										<View style={[styles.paynetOptionIcon, { backgroundColor: 'rgba(245,158,11,0.12)' }]}>
+											<Banknote size={22} color="#D97706" />
+										</View>
+										<View style={{ flex: 1 }}>
+											<T v="strong" style={{ fontSize: 15 }}>{t('paynetKioskOption')}</T>
+											<T v="small" style={{ fontSize: 12, marginTop: 2 }}>{t('paynetKioskOptionSub')}</T>
+										</View>
+										<ChevronRight size={18} color={colors.faint} />
+									</Tap>
+								</>
+							) : (
+								<>
+									<View style={styles.paynetIdBox}>
+										<T style={styles.paynetIdLabel}>{t('paynetIdLabel')}</T>
+										<View style={styles.paynetIdRow}>
+											<T style={styles.paynetIdValue} selectable>{String(effectiveRegId || '')}</T>
+											<Tap onPress={copyPaynetId} style={styles.paynetCopyBtn}>
+												{copiedId ? <Check size={14} color="#fff" /> : <Copy size={14} color="#fff" />}
+												<T style={styles.paynetCopyText}>
+													{copiedId
+														? (lang === 'uz' ? 'Nusxalandi' : lang === 'ru' ? 'Скопировано' : 'Copied')
+														: (lang === 'uz' ? 'Nusxalash' : lang === 'ru' ? 'Копировать' : 'Copy')}
+												</T>
+											</Tap>
+										</View>
+									</View>
+
+									<View style={styles.paynetAmountBox}>
+										<View>
+											<T style={styles.paynetSubLabel}>{t('amount')}</T>
+											<T style={styles.paynetAmountVal}>{formatPrice(displayPrice)}</T>
+										</View>
+										<View style={styles.exactBadge}>
+											<T style={styles.exactBadgeText}>{t('paynetExactAmount')}</T>
+										</View>
+									</View>
+
+									<View style={styles.paynetInstrBox}>
+										<T v="strong" style={{ fontSize: 13 }}>{t('paynetInstructionsTitle')}</T>
+										<T v="small" style={styles.paynetInstrItem}>1. {t('paynetStep1')}</T>
+										<T v="small" style={styles.paynetInstrItem}>
+											{lang === 'uz'
+												? `2. Qidiruvdan IRN Olympiads xizmatini tanlang va ${effectiveRegId} ID raqamini kiriting.`
+												: lang === 'ru'
+													? `2. Выберите в поиске IRN Olympiads и введите ID ${effectiveRegId}.`
+													: `2. Select IRN Olympiads and enter ID ${effectiveRegId}.`}
+										</T>
+										<T v="small" style={styles.paynetInstrItem}>
+											{lang === 'uz'
+												? `3. Aniq summani (${formatPrice(displayPrice)}) kiriting — to'lovdan so'ng ruxsatnoma avtomatik ochiladi.`
+												: lang === 'ru'
+													? `3. Внесите точную сумму (${formatPrice(displayPrice)}) — после оплаты пропуск откроется автоматически.`
+													: `3. Pay the exact amount (${formatPrice(displayPrice)}) — your pass unlocks automatically.`}
+										</T>
+									</View>
+
+									<View style={styles.paynetPollingBox}>
+										<ActivityIndicator size="small" color="#00B140" />
+										<T style={styles.paynetPollingText}>{t('paynetPollingNote')}</T>
+									</View>
+
+									<Tap onPress={() => checkPayment(true)} disabled={checking} style={[styles.paynetCheckBtn, checking && { opacity: 0.65 }]}>
+										<RefreshCw size={15} color="#fff" />
+										<T style={styles.paynetCheckText}>
+											{checking ? t('paynetCheckingBtn') : t('paynetCheckBtn')}
+										</T>
+									</Tap>
+								</>
+							)}
+						</ScrollView>
+					</Pressable>
+				</Pressable>
+			</Modal>
 		</Screen>
 	);
 }
@@ -272,4 +434,30 @@ const styles = StyleSheet.create({
 	successIcon: { width: 96, height: 96, borderRadius: 34, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', ...shadow(2) },
 	group: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, padding: 16, borderRadius: radius.xl, backgroundColor: '#0088CC' },
 	groupIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+	modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.58)', justifyContent: 'center', alignItems: 'center', padding: 18 },
+	modalCard: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: colors.white, borderRadius: 24, padding: 18, ...shadow(2) },
+	modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
+	modalHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+	modalBackBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.cardMuted, alignItems: 'center', justifyContent: 'center' },
+	paynetLogoBox: { width: 48, height: 38, borderRadius: 12, backgroundColor: 'rgba(0,177,64,0.1)', borderWidth: 1, borderColor: 'rgba(0,177,64,0.22)', alignItems: 'center', justifyContent: 'center' },
+	modalCloseBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.cardMuted, alignItems: 'center', justifyContent: 'center' },
+	paynetOption: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1.5, backgroundColor: colors.white },
+	paynetOptionIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+	paynetIdBox: { padding: 14, borderRadius: 16, backgroundColor: 'rgba(0,177,64,0.06)', borderWidth: 1.5, borderColor: 'rgba(0,177,64,0.25)', gap: 8 },
+	paynetIdLabel: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 0.6, color: '#008C32' },
+	paynetIdRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+	paynetIdValue: { fontFamily: fonts.extrabold, fontSize: 26, color: colors.ink, letterSpacing: 1 },
+	paynetCopyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#00B140', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
+	paynetCopyText: { fontFamily: fonts.bold, fontSize: 12, color: '#fff' },
+	paynetAmountBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 14, borderRadius: 14, backgroundColor: colors.cardMuted, borderWidth: 1, borderColor: colors.line },
+	paynetSubLabel: { fontFamily: fonts.bold, fontSize: 10.5, textTransform: 'uppercase', color: colors.muted },
+	paynetAmountVal: { fontFamily: fonts.extrabold, fontSize: 18, color: colors.ink, marginTop: 2 },
+	exactBadge: { backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+	exactBadgeText: { fontFamily: fonts.bold, fontSize: 11, color: '#B45309' },
+	paynetInstrBox: { padding: 14, borderRadius: 14, backgroundColor: colors.cardMuted, borderWidth: 1, borderColor: colors.line, gap: 6 },
+	paynetInstrItem: { fontSize: 12.5, lineHeight: 19, color: colors.ink2 },
+	paynetPollingBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0' },
+	paynetPollingText: { flex: 1, fontFamily: fonts.medium, fontSize: 11.5, color: '#065F46' },
+	paynetCheckBtn: { height: 46, borderRadius: 14, backgroundColor: '#00B140', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+	paynetCheckText: { fontFamily: fonts.bold, fontSize: 14, color: '#fff' },
 });
