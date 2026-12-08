@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { ChevronLeft, Timer, AlertCircle } from 'lucide-react-native';
 import { colors, radius } from '../theme';
 import { IconButton, T } from './ui';
 import { formatClock } from '../utils/format';
 import { useLanguage } from '../context/LanguageContext';
+import { WinterBackground, WinterCorners, WinterLights, isNewYearSeason } from './NewYear';
 
 export const Canvas = ({ children, style }) => (
 	<View style={[{ flex: 1, backgroundColor: colors.bg }, style]}>
@@ -16,6 +17,8 @@ export const Canvas = ({ children, style }) => (
 
 // Standard scrollable screen with pull-to-refresh. `header` renders above content.
 export const Screen = ({ children, onRefresh, header, contentStyle, tabBar = false, scrollRef, keyboard = false }) => {
+	const pathname = usePathname();
+	const festive = isNewYearSeason() && !/^\/(exam|checkout|payment|support)(\/|$)/.test(pathname);
 	const insets = useSafeAreaInsets();
 	const [refreshing, setRefreshing] = useState(false);
 	const handleRefresh = useCallback(async () => {
@@ -29,6 +32,7 @@ export const Screen = ({ children, onRefresh, header, contentStyle, tabBar = fal
 	}, [onRefresh]);
 	return (
 		<Canvas>
+			{festive ? <WinterBackground top={insets.top} branches={false} /> : null}
 			{!header ? (
 				<View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: colors.bg, zIndex: 10 }} pointerEvents="none" />
 			) : null}
@@ -44,6 +48,10 @@ export const Screen = ({ children, onRefresh, header, contentStyle, tabBar = fal
 				onScrollBeginDrag={Keyboard.dismiss}
 				refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.goldDeep} colors={[colors.goldDeep]} /> : undefined}
 			>
+				{festive ? <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 64, marginHorizontal: -18, marginBottom: 8, overflow: 'hidden' }}>
+					<WinterCorners size={56} />
+					<WinterLights />
+				</View> : null}
 				{children}
 			</ScrollView>
 		</Canvas>

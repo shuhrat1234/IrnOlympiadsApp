@@ -1,3 +1,4 @@
+import { WinterCardDecor, SantaHat } from '../../components/NewYear';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -86,11 +87,12 @@ export default function HomeScreen() {
 
 			{/* Student pass */}
 			<View style={styles.pass}>
+				<WinterCardDecor lights />
 				<View style={styles.passGlow} />
 				<View style={styles.passRing} />
 				<View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
 					<T v="label" color={colors.gold} style={{ letterSpacing: 2 }}>IRN · STUDENT</T>
-					<Image source={require('../../../assets/brand/trophy.png')} style={{ width: 30, height: 30 }} resizeMode="contain" />
+					<View><Image source={require('../../../assets/brand/trophy.png')} style={{ width: 30, height: 30 }} resizeMode="contain" /><SantaHat style={{ width: 30, height: 24, left: 2, top: -11, transform: [{ rotate: '-8deg' }] }} /></View>
 				</View>
 				<Tap onPress={copyId} style={styles.idChip}>
 					<T v="mono" style={{ color: '#fff', fontSize: 20, fontWeight: '800', letterSpacing: 1 }}>#{currentUser.participant_id}</T>

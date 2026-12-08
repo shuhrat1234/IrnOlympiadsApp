@@ -26,6 +26,7 @@ import { colors, fonts, radius, shadow } from '../theme';
 import { LINKS } from '../utils/constants';
 import { cleanUzPhone } from '../utils/format';
 import { openTelegram } from '../utils/telegram';
+import { WinterBackground, WinterCorners, WinterLogoFrame, isNewYearSeason, SantaHat } from '../components/NewYear';
 
 // Web kept these in sessionStorage — module memory is the app-session equivalent.
 const attempts = { failed: 0, lockUntil: 0 };
@@ -163,6 +164,8 @@ export default function LoginScreen() {
 			<Image source={require('../../assets/brand/glow.png')} style={styles.glow} resizeMode="contain" pointerEvents="none" />
 			<Image source={require('../../assets/brand/glow.png')} style={styles.glow2} resizeMode="contain" pointerEvents="none" />
 
+			<WinterBackground dark top={insets.top} branches={false} />
+
 			{/* Fixed Top Bar - protected safe area zone, never collides with status bar */}
 			<View style={[styles.topRowFixed, { paddingTop: insets.top + 6 }]}>
 				<View style={styles.langs}>
@@ -180,7 +183,7 @@ export default function LoginScreen() {
 
 			<ScrollView
 				ref={scrollRef}
-				contentContainerStyle={{ flexGrow: 1 }}
+				contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}
 				keyboardShouldPersistTaps="handled"
 				keyboardDismissMode="on-drag"
 				automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
@@ -189,9 +192,12 @@ export default function LoginScreen() {
 			>
 				{/* Hero area */}
 				<Pressable onPress={Keyboard.dismiss} style={styles.heroContent}>
+					<WinterCorners top={8} />
 					<View style={styles.logoWrap}>
 						<View style={styles.heroArtWrap}>
+							<WinterLogoFrame />
 							<Image source={require('../../assets/brand/irn-official-gold-logo.png')} style={styles.heroArt} resizeMode="contain" />
+							<SantaHat style={{ width: 34, height: 28, left: 48, top: -16 }} />
 						</View>
 					</View>
 					<View>
@@ -201,7 +207,8 @@ export default function LoginScreen() {
 				</Pressable>
 
 				{/* Form card */}
-				<View style={[styles.card, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
+				<View style={[styles.card, isNewYearSeason() && styles.winterForm, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
+					{isNewYearSeason() ? <View pointerEvents="none" style={styles.formAccent} /> : null}
 							<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 }}>
 								{twoFAToken || accounts ? (
 									<Tap onPress={() => { setTwoFAToken(null); setAccounts(null); setCode(''); setError(''); }} style={styles.backBtn}>
@@ -236,7 +243,7 @@ export default function LoginScreen() {
 									<Button size="md" title={t('confirm')} onPress={submit2FA} loading={loading} disabled={code.length !== 6} />
 								</View>
 							) : accounts ? (
-								<View style={{ gap: 8 }}>
+								<View style={{ gap: 14, paddingTop: 10 }}>
 									{accounts.map((acc) => {
 										const isTeacher = acc.role === 'teacher' || acc.is_teacher || !acc.grade;
 										return (
@@ -245,8 +252,8 @@ export default function LoginScreen() {
 													{isTeacher ? <GraduationCap size={18} color={colors.navyDeep} /> : <User size={18} color={colors.amber} />}
 												</View>
 												<View style={{ flex: 1 }}>
-													<T v="strong" numberOfLines={1} style={{ textTransform: 'uppercase', fontSize: 13 }}>{acc.full_name}</T>
-													<T v="small" style={{ marginTop: 1, fontSize: 11.5 }}>
+													<T v="strong" numberOfLines={1} style={{ textTransform: 'uppercase', fontSize: 15, lineHeight: 22 }}>{acc.full_name}</T>
+													<T v="small" style={{ marginTop: 5, fontSize: 12.5, lineHeight: 19 }}>
 														{acc.participant_id}
 														{acc.grade ? ` · ${acc.grade}${t('gradeSuffix')}` : ''}
 														{isTeacher ? ` · ${t('teacherBadge')}` : ''}
@@ -408,11 +415,16 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'center',
+		width: '100%',
+		maxWidth: 560,
+		alignSelf: 'center',
 		paddingHorizontal: 20,
 		paddingBottom: 8,
 		backgroundColor: 'transparent',
 		zIndex: 10,
 	},
+	winterForm: { backgroundColor: '#F8FAFD', borderWidth: 1, borderColor: '#DAE5EF', borderBottomWidth: 0 },
+	formAccent: { height: 3, width: 38, borderRadius: 2, backgroundColor: '#DDB860', alignSelf: 'center', marginTop: -9, marginBottom: 15 },
 	heroContent: {
 		paddingHorizontal: 20,
 		paddingTop: Platform.select({ web: 36, default: 28 }),
@@ -429,8 +441,8 @@ const styles = StyleSheet.create({
 	backBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadow(1) },
 	errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: colors.redSoft, borderRadius: radius.md, marginBottom: 8 },
 	shield: { width: 50, height: 50, borderRadius: 16, backgroundColor: colors.goldTint, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-	account: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-	accIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.goldTint, alignItems: 'center', justifyContent: 'center' },
+	account: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, minHeight: 96, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+	accIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.goldTint, alignItems: 'center', justifyContent: 'center' },
 	registerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 4 },
 	teacherBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 36, borderRadius: radius.md, backgroundColor: colors.goldTint, borderWidth: 1, borderColor: colors.goldSoft, marginTop: 6, paddingHorizontal: 12 },
 	tgIcon: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
