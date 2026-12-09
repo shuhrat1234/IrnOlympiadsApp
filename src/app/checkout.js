@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { AlertCircle, Check, CheckCircle2, Clock, Copy, CreditCard, ExternalLink, ImagePlus, MapPin, Navigation, Search, Truck, X } from 'lucide-react-native';
+import * as Location from 'expo-location';
+import { AlertCircle, Check, CheckCircle2, Clock, Compass, Copy, CreditCard, ExternalLink, ImagePlus, MapPin, Navigation, Search, Truck, X } from 'lucide-react-native';
 import api, { fetchAllPages } from '../api/client';
 import E from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
@@ -12,14 +13,30 @@ import { Screen, StackHeader } from '../components/layout';
 import { Button, Card, EmptyState, Field, IconBadge, Pill, SelectField, T, Tap } from '../components/ui';
 import { TextArea } from '../components/form';
 import { pickImage } from '../components/support';
+import BtsMapView from '../components/BtsMapView';
 import { colors, fonts, radius } from '../theme';
 import { formatMoney } from '../utils/format';
 import { cart, useCart } from '../utils/cart';
 
 // Same requisites as the website's CartDrawer.
-const PAYMENT_CARD_NUMBER = '5614 6821 1094 2531';
-const PAYMENT_CARD_HOLDER = 'Botirova Mohinur';
+const PAYMENT_CARD_NUMBER = '5614 6821 1883 6255';
+const PAYMENT_CARD_HOLDER = 'Мамасидиков Жахонгир';
 const MAX_POINTS = 40;
+
+function calcDistanceKm(lat1, lon1, lat2, lon2) {
+	const R = 6371;
+	const dLat = ((lat2 - lat1) * Math.PI) / 180;
+	const dLon = ((lon2 - lon1) * Math.PI) / 180;
+	const a =
+		Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+		Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+	return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function fmtDist(km) {
+	if (km < 1) return `${Math.round(km * 1000)} m`;
+	return `${km.toFixed(1)} km`;
+}
 
 const L = {
 	title: { uz: 'Buyurtmani rasmiylashtirish', ru: 'Оформление заказа', en: 'Order checkout' },
@@ -30,7 +47,12 @@ const L = {
 	addressPh: { uz: "Tuman, ko'cha, uy raqami", ru: 'Город/район, улица, номер дома/квартиры', en: 'District, street, building number' },
 	bts: { uz: 'BTS topshirish punkti', ru: 'Пункт выдачи BTS', en: 'BTS pickup point' },
 	btsSelected: { uz: 'Tanlandi', ru: 'Выбран', en: 'Selected' },
-	btsSearch: { uz: "Nom yoki manzil bo'yicha qidirish...", ru: 'Поиск по названию или адресу...', en: 'Search by name or address...' },
+	btsFindNearest: { uz: "Eng yaqin filiallarni topish", ru: 'Найти ближайшие отделения', en: 'Find nearest branches' },
+	btsLocating: { uz: 'Aniqlanmoqda...', ru: 'Определяем...', en: 'Locating...' },
+	btsLocationActive: { uz: 'Joylashuvingiz aniqlandi', ru: 'Местоположение определено', en: 'Location detected' },
+	btsLocationDenied: { uz: 'Geolokatsiyaga ruxsat berilmadi', ru: 'Доступ к геопозиции отклонён', en: 'Location permission denied' },
+	btsLocationErr: { uz: "Joylashuvni aniqlab bo'lmadi", ru: 'Не удалось определить геопозицию', en: 'Could not determine location' },
+	btsSearch: { uz: "Filial, shahar bo'yicha qidirish", ru: 'Поиск по филиалу, город', en: 'Search branch, city' },
 	region: { uz: 'Viloyat', ru: 'Регион', en: 'Region' },
 	allRegions: { uz: 'Barcha viloyatlar', ru: 'Все регионы', en: 'All regions' },
 	btsEmpty: { uz: 'Punktlar topilmadi', ru: 'Пункты не найдены', en: 'No pickup points found' },
@@ -74,14 +96,17 @@ const L = {
 	myOrders: { uz: 'Buyurtmalarim', ru: 'Мои заказы', en: 'My orders' },
 };
 
-// BTS pickup points: region filter + search over the full (paginated) list.
+// BTS pickup points: GPS nearest finder + region filter + search + interactive Leaflet map + list.
 const BtsPointPicker = ({ value, onChange }) => {
 	const { tx, pick } = useLanguage();
 	const { regions } = useAuth();
+	const toast = useToast();
 	const [points, setPoints] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [search, setSearch] = useState('');
 	const [region, setRegion] = useState('all');
+	const [userCoords, setUserCoords] = useState(null);
+	const [locating, setLocating] = useState(false);
 
 	useEffect(() => {
 		let alive = true;
@@ -91,6 +116,50 @@ const BtsPointPicker = ({ value, onChange }) => {
 			.finally(() => alive && setLoading(false));
 		return () => { alive = false; };
 	}, []);
+
+	const pointsWithDistance = useMemo(() => {
+		return points.map((p) => {
+			const lat = Number(p.latitude);
+			const lng = Number(p.longitude);
+			const distance =
+				userCoords && !Number.isNaN(lat) && !Number.isNaN(lng) && lat !== 0 && lng !== 0
+					? calcDistanceKm(userCoords.lat, userCoords.lng, lat, lng)
+					: null;
+			return { ...p, distance };
+		});
+	}, [points, userCoords]);
+
+	const handleFindNearest = useCallback(async () => {
+		setLocating(true);
+		try {
+			const { status } = await Location.requestForegroundPermissionsAsync();
+			if (status !== 'granted') {
+				toast.error(tx(L.btsLocationDenied));
+				setLocating(false);
+				return;
+			}
+			const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+			const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+			setUserCoords(coords);
+			setRegion('all');
+			const nearest = points
+				.map((p) => {
+					const lat = Number(p.latitude);
+					const lng = Number(p.longitude);
+					if (Number.isNaN(lat) || Number.isNaN(lng) || lat === 0 || lng === 0) return null;
+					return { id: p.id, dist: calcDistanceKm(coords.lat, coords.lng, lat, lng) };
+				})
+				.filter(Boolean)
+				.sort((a, b) => a.dist - b.dist)[0];
+			if (nearest && !value) {
+				onChange(nearest.id);
+			}
+		} catch {
+			toast.error(tx(L.btsLocationErr));
+		} finally {
+			setLocating(false);
+		}
+	}, [points, value, onChange, toast, tx]);
 
 	const regionOptions = useMemo(() => {
 		const ids = [...new Set(points.map((p) => p.region).filter(Boolean))];
@@ -103,9 +172,20 @@ const BtsPointPicker = ({ value, onChange }) => {
 
 	const filtered = useMemo(() => {
 		const q = search.trim().toLowerCase();
-		return points.filter((p) => (region === 'all' || String(p.region) === region) && (!q || `${p.name || ''} ${p.address || ''}`.toLowerCase().includes(q)));
-	}, [points, region, search]);
-	const selected = points.find((p) => String(p.id) === String(value));
+		const list = pointsWithDistance.filter(
+			(p) => (region === 'all' || String(p.region) === region) && (!q || `${p.name || ''} ${p.address || ''} ${p.region_name || ''}`.toLowerCase().includes(q))
+		);
+		if (userCoords) {
+			return [...list].sort((a, b) => {
+				if (a.distance === null) return 1;
+				if (b.distance === null) return -1;
+				return a.distance - b.distance;
+			});
+		}
+		return list;
+	}, [pointsWithDistance, region, search, userCoords]);
+
+	const selected = pointsWithDistance.find((p) => String(p.id) === String(value));
 	const shown = filtered.slice(0, MAX_POINTS);
 
 	return (
@@ -115,6 +195,29 @@ const BtsPointPicker = ({ value, onChange }) => {
 				<T v="h3" style={{ flex: 1 }}>{tx(L.bts)}</T>
 				{selected ? <Pill icon={Check} label={tx(L.btsSelected)} color={colors.green} bg={colors.greenSoft} /> : null}
 			</View>
+
+			{!userCoords ? (
+				<Tap onPress={handleFindNearest} disabled={locating} style={[styles.nearestBtn, locating && { opacity: 0.7 }]}>
+					{locating ? <ActivityIndicator size="small" color="#fff" /> : <Compass size={16} color="#fff" />}
+					<T style={styles.nearestBtnText}>{locating ? tx(L.btsLocating) : tx(L.btsFindNearest)}</T>
+				</Tap>
+			) : (
+				<View style={styles.locActiveRow}>
+					<Compass size={14} color={colors.green} />
+					<T v="small" style={{ flex: 1, color: colors.green, fontFamily: fonts.bold }}>{tx(L.btsLocationActive)}</T>
+					<Tap onPress={() => setUserCoords(null)} style={styles.clear}><X size={13} color={colors.ink2} /></Tap>
+				</View>
+			)}
+
+			<View style={{ gap: 8 }}>
+				<Field icon={Search} value={search} onChangeText={setSearch} placeholder={tx(L.btsSearch)} autoCorrect={false} autoCapitalize="none" />
+				<SelectField icon={MapPin} title={tx(L.region)} value={region} options={regionOptions} onChange={setRegion} />
+			</View>
+
+			{!loading && filtered.length > 0 ? (
+				<BtsMapView points={filtered} selectedId={value} userCoords={userCoords} onSelect={onChange} />
+			) : null}
+
 			{selected ? (
 				<View style={[styles.point, styles.pointOn]}>
 					<View style={{ flex: 1 }}>
@@ -124,29 +227,35 @@ const BtsPointPicker = ({ value, onChange }) => {
 					<Tap onPress={() => onChange(null)} style={styles.clear}><X size={14} color={colors.ink2} /></Tap>
 				</View>
 			) : null}
-			<SelectField icon={MapPin} title={tx(L.region)} value={region} options={regionOptions} onChange={setRegion} />
-			<Field icon={Search} value={search} onChangeText={setSearch} placeholder={tx(L.btsSearch)} autoCorrect={false} autoCapitalize="none" />
+
 			{loading ? <ActivityIndicator color={colors.goldDeep} style={{ marginVertical: 12 }} /> : !filtered.length ? <T v="small" style={{ textAlign: 'center' }}>{tx(L.btsEmpty)}</T> : (
-				<View style={{ gap: 6 }}>
-					{shown.map((p) => {
-						const on = String(p.id) === String(value);
-						return (
-							<Tap key={p.id} onPress={() => onChange(p.id)} scale={0.99} style={[styles.point, on && styles.pointOn]}>
-								<View style={{ flex: 1 }}>
-									<T v="strong" style={{ fontSize: 13.5 }}>{p.name}</T>
-									<T v="small" style={{ fontSize: 12 }}>{p.address}</T>
-								</View>
-								{p.latitude && p.longitude ? (
-									<Tap onPress={() => Linking.openURL(`https://yandex.uz/maps/?pt=${p.longitude},${p.latitude}&z=16&l=map`).catch(() => {})} hitSlop={6} style={styles.clear} accessibilityLabel={tx(L.map)}>
-										<ExternalLink size={13} color={colors.blue} />
-									</Tap>
-								) : null}
-								{on ? <Check size={16} color={colors.green} /> : null}
-							</Tap>
-						);
-					})}
-					{filtered.length > shown.length ? <T v="small" style={{ textAlign: 'center', fontSize: 12 }}>{tx(L.btsMore).replace('{n}', filtered.length - shown.length)}</T> : null}
-				</View>
+				<ScrollView style={styles.pointsList} nestedScrollEnabled showsVerticalScrollIndicator>
+					<View style={{ gap: 6 }}>
+						{shown.map((p) => {
+							const on = String(p.id) === String(value);
+							return (
+								<Tap key={p.id} onPress={() => onChange(p.id)} scale={0.99} style={[styles.point, on && styles.pointOn]}>
+									<View style={{ flex: 1 }}>
+										<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+											<T v="strong" style={{ fontSize: 13.5 }}>{p.name}</T>
+											{p.distance !== null ? (
+												<View style={styles.distBadge}><T style={styles.distBadgeText}>{fmtDist(p.distance)}</T></View>
+											) : null}
+										</View>
+										<T v="small" style={{ fontSize: 12 }}>{p.address}</T>
+									</View>
+									{p.latitude && p.longitude ? (
+										<Tap onPress={() => Linking.openURL(`https://yandex.uz/maps/?pt=${p.longitude},${p.latitude}&z=16&l=map`).catch(() => {})} hitSlop={6} style={styles.clear} accessibilityLabel={tx(L.map)}>
+											<ExternalLink size={13} color={colors.blue} />
+										</Tap>
+									) : null}
+									{on ? <Check size={16} color={colors.green} /> : null}
+								</Tap>
+							);
+						})}
+						{filtered.length > shown.length ? <T v="small" style={{ textAlign: 'center', fontSize: 12, paddingVertical: 4 }}>{tx(L.btsMore).replace('{n}', filtered.length - shown.length)}</T> : null}
+					</View>
+				</ScrollView>
 			)}
 		</Card>
 	);
@@ -320,4 +429,10 @@ const styles = StyleSheet.create({
 	error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.redSoft },
 	deliveryBanner: { marginTop: 14, padding: 14, borderRadius: radius.lg, backgroundColor: colors.goldTint, borderWidth: 1, borderColor: colors.goldSoft },
 	truckIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+	nearestBtn: { height: 42, borderRadius: radius.md, backgroundColor: '#F59E0B', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+	nearestBtnText: { fontFamily: fonts.bold, fontSize: 13.5, color: '#fff' },
+	locActiveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md, backgroundColor: colors.greenSoft },
+	pointsList: { maxHeight: 240 },
+	distBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: colors.goldTint },
+	distBadgeText: { fontFamily: fonts.bold, fontSize: 10.5, color: colors.amber },
 });

@@ -63,6 +63,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Eng yaqin BTS topshirish punktlarini xaritada ko'rsatish uchun joylashuvga ruxsat kerak."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
