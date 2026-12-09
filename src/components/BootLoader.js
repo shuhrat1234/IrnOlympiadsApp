@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
-const BG = '#09090C';
+const BG = '#FFFFFF';
 const TRACK_W = 220;
 
 // Branded boot screen (continues the native splash): warm glow, floating trophy,
@@ -37,14 +37,14 @@ export default function BootLoader({ done, onFinish }) {
 	return (
 		<Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]} onLayout={() => SplashScreen.hideAsync().catch(() => {})} pointerEvents={done ? 'none' : 'auto'}>
 			<View style={styles.center}>
-				<Animated.Image source={require('../../assets/brand/glow.png')} style={[styles.glow, glowStyle]} resizeMode="contain" />
+				<Animated.View style={[styles.glowHalo, glowStyle]} />
 				<Animated.View style={trophyStyle}>
 					<Image source={require('../../assets/brand/trophy.png')} style={styles.trophy} resizeMode="contain" />
 				</Animated.View>
 			</View>
 			<View style={styles.bottom}>
 				<View style={styles.track}>
-					<Animated.View style={[styles.fill, barStyle, { backgroundColor: '#FDC800' }]} />
+					<Animated.View style={[styles.fill, barStyle, { backgroundColor: '#F59E0B' }]} />
 				</View>
 				<Text style={styles.loading}>{`Loading${'.'.repeat(dots)}`}<Text style={{ color: 'transparent' }}>{'.'.repeat(3 - dots)}</Text></Text>
 			</View>
@@ -55,10 +55,10 @@ export default function BootLoader({ done, onFinish }) {
 const styles = StyleSheet.create({
 	root: { backgroundColor: BG, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
 	center: { alignItems: 'center', justifyContent: 'center', width: 320, height: 320 },
-	glow: { position: 'absolute', width: 420, height: 420 },
-	trophy: { width: 200, height: 200 },
-	bottom: { alignItems: 'center', marginTop: 34 },
-	track: { width: TRACK_W, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+	glowHalo: { position: 'absolute', width: 250, height: 250, borderRadius: 125, backgroundColor: 'rgba(253,200,0,0.16)' },
+	trophy: { width: 190, height: 190 },
+	bottom: { alignItems: 'center', marginTop: 28 },
+	track: { width: TRACK_W, height: 8, borderRadius: 4, backgroundColor: 'rgba(15,23,42,0.08)', overflow: 'hidden' },
 	fill: { height: 8, borderRadius: 4, overflow: 'hidden' },
-	loading: { marginTop: 16, color: 'rgba(255,255,255,0.72)', fontSize: 15, fontWeight: '600', letterSpacing: 0.5 },
+	loading: { marginTop: 14, color: '#475569', fontSize: 15, fontWeight: '600', letterSpacing: 0.5 },
 });

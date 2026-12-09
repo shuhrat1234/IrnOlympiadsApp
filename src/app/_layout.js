@@ -110,7 +110,7 @@ export default function RootLayout() {
 	return (
 		<SafeAreaProvider>
 			<StatusBar style={loader ? 'light' : 'dark'} />
-			<View style={{ flex: 1, backgroundColor: loader ? '#09090C' : colors.bg }}>
+			<View style={{ flex: 1, backgroundColor: loader ? '#FFFFFF' : colors.bg }}>
 				{fontsReady ? (
 					<LanguageProvider>
 						<AuthProvider>

@@ -76,8 +76,11 @@ const MAP_HTML = `<!DOCTYPE html>
           var html = '<b>' + escapeHtml(pt.name) + '</b>' + (pt.address ? '<span>' + escapeHtml(pt.address) + '</span>' : '');
           marker.bindPopup(html);
           marker.on('click', function() {
+            var msg = JSON.stringify({ type: 'select', id: pt.id });
             if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'select', id: pt.id }));
+              window.ReactNativeWebView.postMessage(msg);
+            } else if (window.parent && window.parent !== window) {
+              window.parent.postMessage(msg, '*');
             }
           });
         })(points[i]);
@@ -119,14 +122,49 @@ export default function BtsMapView({ points = [], selectedId, userCoords, onSele
 		[validPoints, selectedId, userCoords]
 	);
 
+	const iframeRef = useRef(null);
+
 	useEffect(() => {
-		if (readyRef.current && webRef.current) {
+		if (Platform.OS === 'web') {
+			const onMsg = (e) => {
+				try {
+					const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+					if (msg?.type === 'select' && msg.id !== undefined) {
+						onSelect?.(msg.id);
+					}
+				} catch {}
+			};
+			window.addEventListener('message', onMsg);
+			return () => window.removeEventListener('message', onMsg);
+		}
+		return undefined;
+	}, [onSelect]);
+
+	useEffect(() => {
+		if (Platform.OS === 'web') {
+			if (readyRef.current && iframeRef.current?.contentWindow?.updateMapData) {
+				iframeRef.current.contentWindow.updateMapData({ points: validPoints, selectedId, userCoords });
+			}
+		} else if (readyRef.current && webRef.current) {
 			webRef.current.injectJavaScript(payloadJs);
 		}
-	}, [payloadJs]);
+	}, [payloadJs, validPoints, selectedId, userCoords]);
 
 	if (Platform.OS === 'web') {
-		return null;
+		return (
+			<View style={styles.wrap}>
+				<iframe
+					ref={iframeRef}
+					srcDoc={MAP_HTML}
+					style={{ width: '100%', height: '100%', border: 'none' }}
+					title="BTS Map"
+					onLoad={() => {
+						readyRef.current = true;
+						iframeRef.current?.contentWindow?.updateMapData?.({ points: validPoints, selectedId, userCoords });
+					}}
+				/>
+			</View>
+		);
 	}
 
 	return (

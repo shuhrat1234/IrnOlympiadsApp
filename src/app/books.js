@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { BookOpen, Download, Minus, Package, Plus, Search, ShoppingBag, Trash2, Truck } from 'lucide-react-native';
+import { BookOpen, Compass, Download, Minus, Package, Plus, Search, ShoppingBag, Trash2, Truck } from 'lucide-react-native';
 import api, { mediaUrl } from '../api/client';
 import E from '../api/endpoints';
 import { useAuth, homeRouteFor } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { Screen, StackHeader, LargeTitle } from '../components/layout';
 import { Button, Card, EmptyState, Field, IconButton, Pill, Segmented, Sheet, SkeletonCard, T, Tap } from '../components/ui';
+import BtsPointPicker from '../components/BtsPointPicker';
 import { colors, fonts, radius } from '../theme';
 import { formatMoney } from '../utils/format';
 import { cart, useCart } from '../utils/cart';
@@ -37,6 +38,8 @@ const L = {
 	inStock: { uz: 'Omborda', ru: 'В наличии', en: 'In stock' },
 	outOfStock: { uz: 'Tugagan', ru: 'Нет в наличии', en: 'Out of stock' },
 	noFile: { uz: 'Fayl hali yuklanmagan', ru: 'Файл пока не загружен', en: 'The file is not available yet' },
+	findClosestBts: { uz: 'Eng yaqin BTS punktini topish', ru: 'Найти ближайшие отделения BTS', en: 'Find closest BTS branch' },
+	btsPointsTitle: { uz: 'BTS topshirish punktlari', ru: 'Отделения BTS', en: 'BTS Pickup Points' },
 };
 
 const Cover = ({ book, title, height }) => {
@@ -66,6 +69,8 @@ export default function BooksScreen() {
 	const [type, setType] = useState('all');
 	const [selected, setSelected] = useState(null);
 	const [cartOpen, setCartOpen] = useState(false);
+	const [btsOpen, setBtsOpen] = useState(false);
+	const [previewBtsId, setPreviewBtsId] = useState(null);
 
 	const handleBack = () => {
 		if (router.canGoBack()) {
@@ -128,6 +133,10 @@ export default function BooksScreen() {
 				contentStyle={count ? { paddingBottom: 120 } : null}
 			>
 				<LargeTitle title={tx(L.title)} subtitle={tx(L.subtitle)} />
+				<Tap onPress={() => setBtsOpen(true)} style={styles.btsBannerBtn}>
+					<Compass size={16} color="#fff" />
+					<T style={styles.btsBannerBtnText}>{tx(L.findClosestBts)}</T>
+				</Tap>
 				<Field icon={Search} value={query} onChangeText={setQuery} placeholder={tx(L.search)} autoCorrect={false} returnKeyType="search" />
 				<Segmented style={{ marginTop: 12, marginBottom: 16 }} value={type} onChange={setType} options={[{ value: 'all', label: tx(L.all) }, { value: 'paid', label: tx(L.paid) }, { value: 'free', label: tx(L.free) }]} />
 
@@ -235,6 +244,12 @@ export default function BooksScreen() {
 					</View>
 				)}
 			</Sheet>
+			{/* BTS Nearest Branches Sheet */}
+			<Sheet visible={btsOpen} onClose={() => setBtsOpen(false)} title={tx(L.btsPointsTitle)} scroll maxHeight="92%">
+				<View style={{ paddingBottom: 12 }}>
+					<BtsPointPicker bare value={previewBtsId} onChange={setPreviewBtsId} />
+				</View>
+			</Sheet>
 		</>
 	);
 }
@@ -253,4 +268,6 @@ const styles = StyleSheet.create({
 	qty: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 	qtyBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cardMuted, alignItems: 'center', justifyContent: 'center' },
 	totalRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+	btsBannerBtn: { height: 44, borderRadius: radius.md, backgroundColor: '#F59E0B', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 12 },
+	btsBannerBtnText: { fontFamily: fonts.bold, fontSize: 13.5, color: '#fff' },
 });
