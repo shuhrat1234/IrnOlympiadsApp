@@ -61,11 +61,11 @@ export default function AppUpdateChecker() {
 				const data = res?.data;
 				if (!data || !isMounted) return;
 
-				const latestVersion = data.latest_version || '1.0.1';
-				const latestBuild = isIos ? (data.latest_build_ios || 29) : (data.latest_build_android || 3);
-				const currentBuild = isIos ? currentIosBuild : currentAndroidCode;
+				const latestVersion = data.latest_version || '1.0.5';
 
-				const hasNewerVersion = semverLt(currentVersion, latestVersion) || currentBuild < latestBuild;
+				// Compare semantic version only: EAS remote autoIncrement updates native buildNumber/versionCode
+				// without rewriting Constants.expoConfig, which previously caused false update prompts.
+				const hasNewerVersion = semverLt(currentVersion, latestVersion);
 
 				if (hasNewerVersion) {
 					const isForced = data.force_update !== undefined ? Boolean(data.force_update) : true;

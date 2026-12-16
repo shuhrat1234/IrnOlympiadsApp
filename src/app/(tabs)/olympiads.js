@@ -81,8 +81,19 @@ export default function OlympiadsTab() {
 					<EmptyState icon={Target} title={t('noMyOlympiads')} text={t('noMyOlympiadsSub')} action={<Button title={t('browseOlympiads')} iconRight={ArrowRight} onPress={() => setTab('available')} />} />
 				) : (
 					registrations.map((reg, i) => {
-						const oly = getOlympiad(olyIdOf(reg)) || (typeof reg.olympiad === 'object' ? reg.olympiad : null);
-						if (!oly) return isLoaded ? null : <SkeletonCard key={i} />;
+						const olyId = olyIdOf(reg);
+						const liveOly = getOlympiad(olyId) || (typeof reg.olympiad === 'object' && reg.olympiad !== null ? reg.olympiad : null);
+						if (!liveOly && !isLoaded) return <SkeletonCard key={i} />;
+						const oly = liveOly || {
+							id: olyId,
+							title_uz: reg.olympiad_title || 'IRN Olimpiada',
+							title_ru: reg.olympiad_title || 'IRN Олимпиада',
+							title_en: reg.olympiad_title || 'IRN Olympiad',
+							type: reg.olympiad_type || 'offline',
+							olympiad_format: reg.olympiad_format || 'offline',
+							price: reg.price || 0,
+							is_active: false,
+						};
 						return <RegistrationCard key={reg.id || i} reg={reg} oly={oly} onAction={onAction} onPermission={(r, o) => setPermission({ reg: r, oly: o })} onCertificate={openCertificate} />;
 					})
 				)
